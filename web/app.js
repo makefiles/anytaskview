@@ -1,7 +1,7 @@
 // 화면: 세션 목록, 맨 위 한 줄, 주의 띠, 가운데 그림, 작업 칸(단계 나무), 타임라인, 재생 막대.
 // 서버가 SSE 로 보내는 결과(res)를 lib/scene.js 의 applyRes 로 적용한다. 재생도 같은 함수로 처음부터 다시 적용한다.
 // 패널 폭·접힘·배율·거르기처럼 이 브라우저에만 남는 값은 localStorage 에 두고, 읽을 때 범위로 자른다.
-import { newScene, applyRes, currentStep, own, explainKey, MSG_LIMITS, entryText, itemText, searchTerms, matchAll, snippet, drawingStale, DRAW_SLACK, refPath, normPath, agentsRunning, llmRunning, llmSince } from "/lib/scene.js";
+import { newScene, applyRes, currentStep, own, explainKey, pagesOfTask, pageTaskTitle, MSG_LIMITS, entryText, itemText, searchTerms, matchAll, snippet, drawingStale, DRAW_SLACK, refPath, normPath, agentsRunning, llmRunning, llmSince } from "/lib/scene.js";
 import { createCanvas, safeRef, groupSummary, inFinishedGroup, DOC_RE, isDocRef } from "/canvas.js";
 import { renderMd, changedLines, blocksAt } from "/doc.js";
 import { drawTalk, fontReady } from "/talk.js";
@@ -102,7 +102,8 @@ const state = {
   dragging: null,        // 목록에서 끌고 있는 세션 id
   tlAgent: null,         // 타임라인을 이 하위 에이전트의 줄만 보이게 거르는 중(이름표를 눌렀을 때)
   planOpen: new Map(),   // 작업 칸에서 사용자가 펼치거나 접은 줄: 키 → true(펼침)·false(접음). 세션을 바꾸면 비운다
-  talkKey: null,         // 판서 칸에서 보고 있는 장(작업 키). 처음 보일 때 정하고, 사용자가 넘길 때만 바꾼다. 세션을 바꾸면 비운다
+  talkKey: null,         // 판서 칸에서 보고 있는 장(장 키). 세션을 바꾸면 비운다
+  talkTail: false,       // 그 장이 끝 장이다: 새 장이 오면 그 장으로 넘어간다
   talkAsked: null,       // 「판서 부탁」 을 보낸 「세션|작업 키」. 그 작업의 장이 올 때까지 단추를 끈다
 };
 
@@ -423,6 +424,7 @@ function connect(sid) {
   state.planReveal = null;
   state.planOpen = new Map();
   state.talkKey = null;
+  state.talkTail = false;
   state.talkAsked = null;
   talkSeen = sid ? store.json(`atv.talkSeen.${sid}`, {}) : {};
   talkSig = "";
@@ -440,6 +442,7 @@ function connect(sid) {
     const s = JSON.parse(ev.data), old = state.sessions.get(s.id);
     state.sessions.set(s.id, s);
     if (!state.sid) return connect(s.id); // 처음 생긴 세션을 바로 보여 준다
+    if (movesOn(old, s)) { connect(s.id); toast("이어진 새 대화로 옮겼습니다(맨 위 ◀ 로 앞 대화)"); return; }
     // 바쁜 세션은 사건마다 마지막 활동 시각만 바뀐 요약을 보낸다. 목록의 「n분 전」·활동순은 2초 늦어도 되므로 모아서 그린다
     // 이번 차례 활동(turn)도 명령마다 바뀌므로 같이 모아 그린다
     const rest = ({ lastT, seq, turn, ...x }) => JSON.stringify(x);
@@ -510,6 +513,19 @@ function connect(sid) {
     docOnRes(d.res);
     queueRender("view"); // 세션 목록은 요약(sess)이 올 때 그린다
   });
+}
+
+// 보던 대화가 /clear 로 끝나고 이어진 새 대화에 첫 입력이 왔다: 화면도 새 대화로 옮긴다(사용자 결정 2026-12-01).
+// 이어받기 문구가 이은 대화는 prev 가 첫 입력과 함께 생기므로 여기 걸리지 않는다. 재생·문서 읽기·보내기 창을 쓰는 중이면 두고,
+// 떼어 낸 타임라인·문서 창도 둔다(창 이름이 그 대화에 묶여 있고 돌아갈 단추가 없다)
+function movesOn(old, s) {
+  if (!old || old.title || !s.title) return false;
+  if (state.replay || state.replayLoading || docView || ask || ONLY_TL || ONLY_DOC) return false;
+  const cur = state.sessions.get(state.sid);
+  if (cur?.status !== "ended" && cur?.agent !== "codex") return false; // Codex 는 /clear 한 앞 대화의 끝이 오지 않는다
+  let from = old.prev;
+  for (let n = 0; n < 20 && from !== state.sid && state.sessions.get(from)?.empty; n++) from = state.sessions.get(from).prev; // 입력 없이 다시 /clear 한 대화는 건너뛴다
+  return from === state.sid;
 }
 
 // 문서를 떠날 때 SSE 를 닫는다. 닫지 않으면 뒤로 가기 캐시(bfcache)에 든 옛 문서가 연결을 쥔 채 남아, 한 호스트에
@@ -665,9 +681,9 @@ function render({ list = true, view = true } = {}) {
 }
 
 // ---- 가운데 칸: 그림 | 판서(39) ----
-// 판서는 explain 도구가 작업마다 한 장씩 보낸 화이트보드다(lib/scene.js evalExplain, 그리기는 web/talk.js).
-// 어느 쪽을 보는지는 이 브라우저에 하나로 기억한다. 새 장이 오거나 장이 바뀌어도 보던 칸·장을 바꾸지 않고
-// 「판서」 탭(그림을 보는 중)이나 ▶(앞 장을 보는 중)에 점을 붙인다(사용자 결정 2026-11-23). 본 때는 장마다 이 브라우저에 둔다
+// 판서는 explain 도구가 결론마다 한 장씩 보내 쌓인 화이트보드다(lib/scene.js evalExplain, 그리기는 web/talk.js).
+// 어느 쪽을 보는지는 이 브라우저에 하나로 기억한다. 끝 장을 보는 중이면 새 장으로 넘어간다(사용자 결정 2026-12-01).
+// 앞 장이나 그림을 보는 중이면 그대로 두고 ▶ 나 「판서」 탭에 점을 붙인다(2026-11-23). 본 때는 장마다 이 브라우저에 둔다
 const talkOn = () => store.get("atv.center") === "talk";
 let talkSeen = {}, talkSig = "";
 const talkPages = (scene) => Object.values(scene.explains || {}).sort((a, b) => a.ord - b.ord);
@@ -690,10 +706,11 @@ function showCanvas() {
   renderTalk(viewScene());
   return true;
 }
-// 보일 장: 고른 장, 없으면 지금 작업의 장, 그것도 없으면 마지막 장
+// 보일 장: 끝 장을 보고 있었으면 (지금의) 끝 장, 아니면 보던 장. 처음이면 지금 작업의 마지막 장, 없으면 끝 장
 function talkShown(scene, pages) {
   if (!pages.length) return null;
-  return pages.find((p) => p.key === state.talkKey) || pages.find((p) => p.key === explainKey(scene)) || pages.at(-1);
+  if (state.talkTail) return pages.at(-1);
+  return pages.find((p) => p.key === state.talkKey) || pagesOfTask(scene, explainKey(scene)).at(-1) || pages.at(-1);
 }
 function renderTalk(scene) {
   const on = talkOn(), pages = talkPages(scene);
@@ -703,27 +720,29 @@ function renderTalk(scene) {
   $("talk-n").textContent = pages.length ? ` ${pages.length}` : "";
   const shown = on ? talkShown(scene, pages) : null;
   if (shown && !state.replay) {
-    state.talkKey ??= shown.key; // 처음 보인 장에 머문다
-    // 본 때는 창이 보일 때만 적고, 다른 탭이 적은 값과 합친다
-    if ((talkSeen[shown.key] || 0) < shown.t && document.visibilityState === "visible") {
+    state.talkKey = shown.key;
+    state.talkTail = shown === pages.at(-1);
+    // 본 때는 판서가 보일 때만(창이 숨거나 문서가 덮으면 아님) 적고, 다른 탭이 적은 값과 합친다
+    if ((talkSeen[shown.key] || 0) < shown.t && document.visibilityState === "visible" && !docView) {
       talkSeen = { ...store.json(`atv.talkSeen.${state.sid}`, {}), ...talkSeen, [shown.key]: shown.t };
       store.set(`atv.talkSeen.${state.sid}`, JSON.stringify(talkSeen));
     }
   }
   const unseen = (p) => !state.replay && (talkSeen[p.key] || 0) < p.t;
   $("talk-dot").hidden = on || !pages.some(unseen);
-  $("tab-talk").title = !on && pages.some(unseen) ? "판서: 아직 보지 않은 장이 있습니다" : "판서: 작업마다 에이전트가 핵심을 한 장으로 정리한 화이트보드";
+  $("tab-talk").title = !on && pages.some(unseen) ? "판서: 아직 보지 않은 장이 있습니다" : "판서: 결론이 날 때마다 에이전트가 핵심을 한 장으로 정리한 화이트보드";
   if (!on) { talkSig = ""; return; } // 돌아오면 다시 그린다
   const i = shown ? pages.indexOf(shown) : -1;
   $("tv-no").textContent = pages.length ? `${i + 1} / ${pages.length}` : "";
   $("tv-prev").disabled = i <= 0;
   $("tv-next").disabled = i < 0 || i >= pages.length - 1;
   $("tv-next-dot").hidden = !pages.slice(i + 1).some(unseen);
-  $("tv-prev-dot").hidden = !pages.slice(0, Math.max(0, i)).some(unseen); // 앞 작업의 장이 바뀐 경우
-  $("tv-task").textContent = !shown ? "" : shown.key ? `작업: ${own(scene.items, shown.key)?.title || shown.task || shown.key}` : "이 대화";
+  $("tv-prev-dot").hidden = !pages.slice(0, Math.max(0, i)).some(unseen); // 앞에 안 본 장이나 바뀐 장이 있는 경우
+  $("tv-task").textContent = !shown ? "" : pageTaskTitle(scene, shown) ? `작업: ${pageTaskTitle(scene, shown)}` : "이 대화";
   // 「판서 부탁」: 지금 작업의 장이 없을 때(재생 중·쓰기 열쇠 없음·끝난 대화는 뺀다)
   const sess = state.sessions.get(state.sid), askable = sendable() && !!sess && sess.status !== "ended";
-  const curKey = explainKey(scene), hasCur = pages.some((p) => p.key === curKey);
+  const curKey = explainKey(scene), hasCur = pagesOfTask(scene, curKey).length > 0;
+  if (hasCur && !state.replay && state.talkAsked === `${state.sid}|${curKey}`) state.talkAsked = null; // 부탁한 장이 왔다
   // 이 작업에 이미 부탁했으면(보내는 중 포함) 장이 올 때까지 단추를 끈다(같은 지시를 거듭 보내지 않게)
   const asked = state.talkAsked === `${state.sid}|${curKey}`;
   $("tv-ask").hidden = !askable || !pages.length || hasCur;
@@ -750,6 +769,7 @@ function stepTalk(d) {
   const next = pages[i + d];
   if (!next) return;
   state.talkKey = next.key;
+  state.talkTail = next.key === talkPages(state.scene).at(-1)?.key; // 재생에서 넘긴 장도 실시간의 끝 장인지로 본다
   // 끝 장에 닿아 누른 단추가 꺼지면 초점이 문서 밖으로 빠지므로 판서 칸으로 옮긴다
   const btn = document.activeElement;
   queueRender("view");
@@ -2561,6 +2581,7 @@ function closeDoc(restore = true) {
   docNote("");
   if (ONLY_DOC) { window.close(); return; }
   renderDocs();
+  queueRender("view"); // 문서에 덮였던 판서를 본 것으로 적는다
   // 문서 줄은 다시 만들어지므로 같은 문서의 줄을 찾아 돌아간다
   const row = backDoc && $("docs-body").querySelector(`.drow[data-doc="${CSS.escape(backDoc)}"] .dopen`);
   if (restore) (row || (back?.isConnected && back !== document.body ? back : $("canvas-scroll"))).focus?.();

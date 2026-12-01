@@ -2484,7 +2484,7 @@ async function main() {
     const pages = [
       [{ layout: "compare", title: "어느 쪽?", rows: ["속도", "위험"], parts: [{ head: "색인", mark: "pick", lines: ["-70%", "작음"] }, { head: "캐시", lines: ["-90%", { t: "옛 값", em: true }] }], summary: "색인부터" }, "속도 -70%", "고름"],
       [{ layout: "before-after", title: "무엇이 바뀌었나", parts: [{ id: "b", head: "고치기 전", lines: ["360px 그대로"] }, { id: "a", head: "고친 뒤", lines: ["500px 로 돌아옴"] }], arrows: [{ from: "b", to: "a", label: "값 분리" }] }, "전: 고치기 전", "값 분리"],
-      [{ layout: "hub", title: "판서란?", parts: [{ id: "c", head: "판서", lines: ["작업마다 한 장"] }, { id: "w", head: "언제", lines: ["결론이 났을 때"] }, { head: "무엇", lines: ["핵심"] }, { head: "어떻게", lines: ["글만 보냄"] }], arrows: [{ from: "c", to: "w", label: "그릴 때" }] }, "가운데: 판서", "그릴 때"],
+      [{ layout: "hub", title: "판서란?", parts: [{ id: "c", head: "판서", lines: ["결론마다 한 장"] }, { id: "w", head: "언제", lines: ["결론이 났을 때"] }, { head: "무엇", lines: ["핵심"] }, { head: "어떻게", lines: ["글만 보냄"] }], arrows: [{ from: "c", to: "w", label: "그릴 때" }] }, "가운데: 판서", "그릴 때"],
     ];
     // 바로 앞 항목이 띠 「보기」 로 그림 부품에 간 뒤다. 판서 탭이 한 번에 열려야 한다(1.8.0 에서는 남은 이동 대상이 그림으로 되돌렸다)
     await evaluate(`document.getElementById('tab-talk').click()`);
@@ -2493,9 +2493,9 @@ async function main() {
       const res = await fetch(base + "/api/mcp", { method: "POST", headers: { "content-type": "application/json", "x-atv-key": keys.write, Host: host }, body: JSON.stringify({ env: sid, cwd, tool: "explain", input }) });
       const msg = await res.text();
       expect(res.ok && !msg.includes("버림") && !msg.includes("거부"), `explain: ${msg}`);
-      // 보는 중에 새 장이 오면 화면은 그 장으로 옮기지 않으므로(▶ 에 점) 마지막 장까지 넘겨 본다
+      // 끝 장을 보는 중이므로 새 장이 오면 화면이 그 장으로 넘어간다(47)
       try {
-        await waitFor(`(() => { const n = document.getElementById('tv-next'); if (!n.disabled) n.click(); const s = document.getElementById('talk-svg'); return !s.hasAttribute('hidden') && (s.getAttribute('aria-label') || '').includes(${JSON.stringify(read)}) && [...s.querySelectorAll('text')].some((t) => t.textContent === ${JSON.stringify(shown)}); })()`);
+        await waitFor(`(() => { const s = document.getElementById('talk-svg'); return !s.hasAttribute('hidden') && (s.getAttribute('aria-label') || '').includes(${JSON.stringify(read)}) && [...s.querySelectorAll('text')].some((t) => t.textContent === ${JSON.stringify(shown)}); })()`);
       } catch (error) {
         const seen = await evaluate(`JSON.stringify({ no: document.getElementById('tv-no').textContent, label: (document.getElementById('talk-svg').getAttribute('aria-label') || '').slice(0, 60), replay: !!window.__atv.replay, center: localStorage.getItem('atv.center'), view: !document.getElementById('talk-view').hidden, sid: window.__atv.sid === ${JSON.stringify(sid)}, pages: Object.values(window.__atv.scene.explains || {}).map((p) => [p.key, p.t, p.page.title]), talkKey: window.__atv.talkKey })`);
         throw new Error(`${input.layout}: ${msg} · 화면 ${seen}`);
@@ -2513,6 +2513,102 @@ async function main() {
     await evaluate(`document.getElementById('tab-canvas').click()`);
     await waitFor(`document.getElementById('talk-view').hidden`);
   });
+
+  // ---- 47: 판서 쌓기 ----
+  await check("판서 쌓기: 끝 장을 보는 중이면 새 장으로 넘어가고, 앞 장을 보는 중이면 그대로 두고 ▶ 에 점, 같은 제목이면 그 장을 고침", async () => {
+    const send = async (input) => {
+      const res = await fetch(base + "/api/mcp", { method: "POST", headers: { "content-type": "application/json", "x-atv-key": keys.write, Host: host }, body: JSON.stringify({ env: sid, cwd, tool: "explain", input }) });
+      return res.text();
+    };
+    const no = `document.getElementById('tv-no').textContent`, label = `document.getElementById('talk-svg').getAttribute('aria-label') || ''`;
+    const toEnd = async () => { for (let n = 0; n < 20 && !(await evaluate(`document.getElementById('tv-next').disabled`)); n++) { await evaluate(`document.getElementById('tv-next').click()`); await sleep(150); } };
+    await evaluate(`document.getElementById('tab-talk').click()`);
+    await waitFor(`!document.getElementById('talk-view').hidden && ${no} !== ''`);
+    await toEnd();
+    const before = Number((await evaluate(no)).split("/")[1]);
+    const one = await send({ title: "쌓은 장", parts: [{ head: "칸", lines: ["하나"] }] });
+    expect(one.includes("새로"), `새 장: ${one}`);
+    await waitFor(`${no} === '${before + 1} / ${before + 1}' && (${label}).includes('쌓은 장')`); // 끝 장을 보던 중: 넘어간다
+    expect(await evaluate(`document.getElementById('tv-next-dot').hidden`), "넘어간 장에 점이 남음");
+    await evaluate(`document.getElementById('tv-prev').click()`);
+    await waitFor(`${no} === '${before} / ${before + 1}' && !(${label}).includes('쌓은 장')`);
+    const shown = await evaluate(label);
+    await send({ title: "또 쌓은 장", parts: [{ head: "칸", lines: ["둘"] }] });
+    await waitFor(`${no} === '${before} / ${before + 2}'`); // 앞 장을 보던 중: 그대로
+    expect(await evaluate(`!document.getElementById('tv-next').disabled && !document.getElementById('tv-next-dot').hidden`), "새 장이 왔는데 ▶ 에 점이 없음");
+    expect((await evaluate(label)) === shown, "앞 장을 보는 중인데 보던 장이 바뀜");
+    const two = await send({ title: "또 쌓은 장", parts: [{ head: "칸", lines: ["고침"] }] });
+    expect(two.includes("바꿈"), `같은 제목: ${two}`);
+    await sleep(300);
+    expect((await evaluate(no)) === `${before} / ${before + 2}`, "같은 제목인데 장이 늘거나 보던 장이 바뀜");
+    // 재생에서 그때의 끝 장까지 넘겨도, 실시간으로 돌아오면 보던 앞 장이다
+    const max = await evaluate(`Number(document.getElementById('slider').max)`);
+    await evaluate(`(() => { const r = document.getElementById('slider'); r.value = '${max - 3}'; r.dispatchEvent(new Event('input')); })()`);
+    await waitFor(`!!window.__atv.replay && ${no} === '${before} / ${before}'`);
+    await evaluate(`document.getElementById('tv-prev').click()`);
+    await waitFor(`${no} === '${before - 1} / ${before}'`);
+    await evaluate(`document.getElementById('tv-next').click()`);
+    await waitFor(`${no} === '${before} / ${before}'`);
+    await evaluate(`document.getElementById('live').click()`);
+    await waitFor(`!window.__atv.replay && ${no} === '${before} / ${before + 2}'`);
+    await toEnd();
+    await waitFor(`(${label}).includes('고침')`);
+    // 문서가 판서를 덮은 동안 온 장은 본 것으로 적지 않는다(닫으면 끝 장이 보이고, 나온 적 없는 장은 ◀ 에 점)
+    await evaluate(`document.getElementById('tab-docs').click()`);
+    await waitFor(`!!document.querySelector('#docs-body .dopen')`);
+    await evaluate(`document.querySelector('#docs-body .dopen').click()`);
+    await waitFor(`!document.getElementById('doc-view').hidden`);
+    for (const t of ["덮인 장", "덮인 장 둘"]) { await send({ title: t, parts: [{ head: "칸", lines: ["셋"] }] }); await waitFor(`Object.values(window.__atv.scene.explains).some((x) => x.page.title === '${t}')`); await sleep(150); }
+    await evaluate(`document.getElementById('dv-close').click()`);
+    await waitFor(`document.getElementById('doc-view').hidden && ${no} === '${before + 4} / ${before + 4}' && !document.getElementById('tv-prev-dot').hidden`);
+    await sleep(200); // 걷힌 판서를 다시 그려 끝 장을 본 것으로 적는다
+    await evaluate(`document.getElementById('tv-prev').click()`);
+    await waitFor(`document.getElementById('tv-prev-dot').hidden && document.getElementById('tv-next-dot').hidden`); // 앞 장을 보면 점이 없어지고, 닫을 때 보인 끝 장은 본 것이다
+    await evaluate(`document.getElementById('tab-plan').click()`);
+    await evaluate(`document.getElementById('tab-canvas').click()`);
+    await waitFor(`document.getElementById('talk-view').hidden`);
+    return `${before} → ${before + 4}장`;
+  });
+  await check("/clear: 보던 대화가 끝나고 새 대화에 첫 입력이 오면 화면도 옮겨 가고, 앞 대화로 돌아가 보는 중이나 재생 중에는 그대로", async () => {
+    const [A, B, C, D, E, X, Y] = [..."abcdexy"].map((x) => `clear-${x}-${process.pid}`);
+    const at = (id, fact) => post("/api/hook", { sid: id, fact, pid: process.pid });
+    const clear = async (from, to) => { await at(from, { f: "end", reason: "clear" }); await at(to, { f: "start", cwd, source: "clear" }); };
+    const stays = async (id, why) => { await sleep(400); expect((await evaluate(`window.__atv.sid`)) === id, why); };
+    await at(A, { f: "start", cwd, source: "startup" });
+    await at(A, { f: "prompt", text: "앞 대화의 요청" });
+    await open(A);
+    await clear(A, B);
+    await at(B, { f: "start", cwd, source: "resume" }); // 입력 없이 요약만 다시 온다
+    await stays(A, "첫 입력 전에 옮겨 감");
+    await at(B, { f: "prompt", text: "새 대화의 첫 요청" });
+    await waitFor(`window.__atv.sid === ${JSON.stringify(B)} && document.getElementById('thread-pos').textContent === '대화 2/2' && !document.getElementById('thread-prev').disabled`);
+    await evaluate(`document.getElementById('thread-prev').click()`);
+    await waitFor(`window.__atv.sid === ${JSON.stringify(A)} && window.__atv.snapped`);
+    await at(B, { f: "prompt", text: "둘째 요청" });
+    await stays(A, "앞 대화를 다시 보는 중인데 옮겨 감");
+    await open(B);
+    await evaluate(`(() => { const r = document.getElementById('slider'); r.value = '1'; r.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await waitFor(`!!window.__atv.replay`);
+    await clear(B, C);
+    await at(C, { f: "prompt", text: "셋째 대화" });
+    await stays(B, "재생 중인데 옮겨 감");
+    expect(await evaluate(`!!window.__atv.replay`), "재생이 풀림");
+    // 입력 없이 다시 /clear 한 빈 대화(D)는 건너뛴다
+    await open(C);
+    await clear(C, D);
+    await clear(D, E);
+    await stays(C, "빈 대화에서 옮겨 감");
+    await at(E, { f: "prompt", text: "다섯째 대화" });
+    await waitFor(`window.__atv.sid === ${JSON.stringify(E)}`);
+    // Codex 는 앞 대화의 끝이 오지 않는다
+    await at(X, { f: "start", cwd, via: "codex", home: temp });
+    await at(X, { f: "prompt", text: "Codex 앞 대화" });
+    await open(X);
+    await at(Y, { f: "start", cwd, via: "codex", home: temp, source: "clear" });
+    await at(Y, { f: "prompt", text: "Codex 새 대화" });
+    await waitFor(`window.__atv.sid === ${JSON.stringify(Y)}`);
+  });
+  await open(sid);
 
   for (const theme of ["light", "dark"]) {
     await check(`${theme} 테마의 모든 버튼·범위 입력 대비가 4.5 이상임`, async () => {

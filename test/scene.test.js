@@ -1,7 +1,7 @@
 // 장면 규칙 시험: 명령 검사, 지금 단계, 훅 사실의 순서 처리, 재생이 실시간과 같은지
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newScene, applyRes, evalPlan, evalDraw, evalNote, evalFact, idsLine, overview, recent, evalDeliver, evalMove, entryText, itemText, searchTerms, matchAll, snippet, currentStep, resumeRule, checkResume, LEGACY_RESUME, evalSend, expireMsgs, drawingStale, DRAW_SLACK, agentsRunning, llmRunning, llmCounts, evalExplain, explainKey, EXPLAIN_LIMITS } from "../lib/scene.js";
+import { newScene, applyRes, evalPlan, evalDraw, evalNote, evalFact, idsLine, overview, recent, evalDeliver, evalMove, entryText, itemText, searchTerms, matchAll, snippet, currentStep, resumeRule, checkResume, LEGACY_RESUME, evalSend, expireMsgs, drawingStale, DRAW_SLACK, agentsRunning, llmRunning, llmCounts, evalExplain, explainKey, pagesOfTask, pageTaskTitle, EXPLAIN_LIMITS } from "../lib/scene.js";
 
 // 서버처럼: 검사 → 기록(JSON) → 기록을 되읽어 적용
 function harness(resume) {
@@ -997,30 +997,141 @@ test("조용함: 끝을 잃은 명령은 두 시간 뒤 기다리지 않고, 승
   assert.equal(l.scene.sess.status, "working");
 });
 
-test("판서(explain): 작업마다 한 장, 같은 작업이면 바꾸고 순서는 지킴, 평평한 계획·계획 없음은 대화에 한 장", () => {
+test("판서(explain): 같은 작업에 같은 제목이면 바꾸고 제목이 다르면 쌓음, 평평한 계획·계획 없음은 대화에 쌓음", () => {
   const s = newScene();
   let t = 1000;
   const plan = (steps) => applyRes(s, evalPlan(s, { steps }, { t: t++ }).res);
   const ex = (input) => { const r = evalExplain(s, input, { t: t++ }); applyRes(s, r.res); return r.msg; };
-  const one = (title) => ({ title, parts: [{ head: "칸" }] });
+  const one = (title, more = {}) => ({ title, parts: [{ head: "칸" }], ...more });
   assert.equal(ex(one("계획 없음")), "판서 1/1장 새로");
   assert.equal(explainKey(s), "");
+  assert.equal(ex(one("계획 없음", { summary: "고침" })), "판서 1/1장 바꿈", "같은 제목");
   plan([{ id: "a", title: "평평", status: "doing" }]);
-  assert.equal(ex(one("평평한 계획")), "판서 1/1장 바꿈", "하위 단계가 없는 계획은 대화에 한 장");
+  assert.equal(ex(one("평평한 계획")), "판서 2/2장 새로", "하위 단계가 없는 계획은 대화에 쌓음");
   plan([{ id: "w1", title: "작업 하나", status: "doing" }, { id: "s1", title: "일", parent: "w1", status: "doing" }]);
   assert.equal(explainKey(s), "w1");
-  assert.equal(ex(one("첫 작업")), "판서 2/2장 새로 · 작업 「작업 하나」");
+  assert.equal(ex(one("첫 작업")), "판서 3/3장 새로 · 작업 「작업 하나」");
+  assert.equal(ex(one("둘째 결론")), "판서 4/4장 새로 · 작업 「작업 하나」", "아직 열린 작업에도 쌓임");
+  assert.equal(ex(one("첫 작업", { summary: "고침" })), "판서 3/4장 바꿈 · 작업 「작업 하나」", "앞 장을 고쳐도 순서 그대로");
   plan([{ id: "s1", status: "done" }, { id: "w1", status: "done" }, { id: "w2", title: "작업 둘", status: "doing" }, { id: "s2", title: "일", parent: "w2", status: "doing" }]);
-  assert.equal(ex(one("둘째 작업")), "판서 3/3장 새로 · 작업 「작업 둘」");
-  // 하위 단계만 바꿔도 같은 작업이다
-  plan([{ id: "s2", status: "done" }, { id: "s3", title: "일 둘", parent: "w2", status: "doing" }]);
-  assert.equal(ex(one("둘째 작업 고침")), "판서 3/3장 바꿈 · 작업 「작업 둘」");
+  assert.equal(ex(one("첫 작업")), "판서 5/5장 새로 · 작업 「작업 둘」", "제목이 같아도 다른 작업이면 새 장");
   const pages = Object.values(s.explains).sort((a, b) => a.ord - b.ord);
-  assert.deepEqual(pages.map((p) => [p.key, p.page.title]), [["", "평평한 계획"], ["w1", "첫 작업"], ["w2", "둘째 작업 고침"]]);
+  assert.deepEqual(pages.map((p) => [p.key, p.top, p.page.title, p.page.summary]), [["", "", "계획 없음", "고침"], ["#2", "", "평평한 계획", undefined], ["w1", "w1", "첫 작업", "고침"], ["w1#4", "w1", "둘째 결론", undefined], ["w2", "w2", "첫 작업", undefined]]);
+  assert.deepEqual(pagesOfTask(s, "w1").map((p) => p.key), ["w1", "w1#4"]);
   // 재생: 결과만 다시 적용해도 같은 장
   const re = newScene();
   for (const p of pages) applyRes(re, [{ k: "explain", v: p }]);
   assert.deepEqual(re.explains, s.explains);
+});
+
+test("판서(explain): 1.9.1 앞 기록의 장(top 없음)은 키에서 작업을 얻고, 다시 쓴 id 로 비켜 둔 장은 앞 작업의 장", () => {
+  const s = newScene();
+  let t = 1000;
+  const plan = (steps) => applyRes(s, evalPlan(s, { steps }, { t: t++ }).res);
+  plan([{ id: "w1", title: "하나", status: "doing" }, { id: "a", title: "일", parent: "w1", status: "doing" }]);
+  plan([{ id: "a", status: "done" }, { id: "w1", status: "done" }]);
+  plan([{ id: "w1", title: "하나 다시", status: "doing" }, { id: "a", title: "새 일", parent: "w1", status: "doing" }]);
+  applyRes(s, [
+    { k: "explain", v: { key: "w1@900", task: "옛", t: 900, ord: 1, page: { title: "옛 장", parts: [] } } },
+    { k: "explain", v: { key: "w1", task: "하나 다시", t: 5000, ord: 2, page: { title: "새 장", parts: [] } } },
+    { k: "explain", v: { key: "", task: "", t: 5000, ord: 3, page: { title: "대화", parts: [] } } },
+  ]);
+  assert.deepEqual(pagesOfTask(s, "w1").map((p) => p.key), ["w1"]);
+  assert.deepEqual(pagesOfTask(s, "").map((p) => p.key), [""]);
+  assert.equal(pageTaskTitle(s, s.explains["w1@900"]), "옛");
+  assert.equal(pageTaskTitle(s, s.explains.w1), "하나 다시");
+  assert.equal(pageTaskTitle(s, s.explains[""]), "");
+  // 같은 제목이면 옛 기록의 장을 바꾼다(키 그대로)
+  const r = evalExplain(s, { title: "새 장", parts: [{ head: "칸" }] }, { t: 6000 });
+  assert.equal(r.msg, "판서 2/3장 바꿈 · 작업 「하나 다시」");
+  assert.equal(r.res[0].v.key, "w1");
+  assert.equal(r.res[0].v.top, "w1");
+});
+
+test("판서 알림(plan 결과): 판서 없이 끝난 작업, 열린 작업의 하위 단계 4개마다, 판서가 있으면 없음", () => {
+  const s = newScene();
+  let t = 100_000;
+  const plan = (steps) => { const r = evalPlan(s, { steps }, { t }); applyRes(s, r.res); t += 60_000; return r.msg; };
+  const ex = (title) => { applyRes(s, evalExplain(s, { title, parts: [{ head: "칸" }] }, { t: t - 1 }).res); }; // plan 바로 앞
+  const sub = (id, parent, status) => ({ id, title: id, parent, status });
+  const NO = /without a whiteboard page/, MORE = /sub-steps of task/;
+  // 하위 단계가 있는 작업이 판서 없이 끝나면 한 번 알린다
+  plan([{ id: "w1", title: "하나", status: "doing" }, sub("a1", "w1", "doing")]);
+  let msg = plan([{ id: "a1", status: "done" }, { id: "w1", status: "done" }]);
+  assert.match(msg, NO);
+  assert.ok(msg.includes('task:"w1"'));
+  assert.doesNotMatch(plan([{ id: "w1", note: "정리", status: "done" }]), NO, "한 번만");
+  // 하위 단계만 다 끝나도 끝난 작업
+  plan([{ id: "w2", title: "둘", status: "doing" }, sub("b1", "w2", "doing")]);
+  assert.match(plan([{ id: "b1", status: "done" }]), NO);
+  // 판서가 먼저 왔으면 알리지 않는다
+  plan([{ id: "w3", title: "셋", status: "doing" }, sub("c1", "w3", "doing")]);
+  ex("셋의 결론");
+  assert.doesNotMatch(plan([{ id: "c1", status: "done" }, { id: "w3", status: "done" }]), NO);
+  // 하위 단계가 없는 작업과 평평한 계획에는 알리지 않는다
+  assert.doesNotMatch(plan([{ id: "w4", title: "넷", status: "done" }]), NO);
+  // 열린 작업: 끝난 하위 단계 4개마다
+  plan([{ id: "w5", title: "다섯", status: "doing" }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => sub(`d${i}`, "w5", i === 1 ? "doing" : "todo"))]);
+  assert.doesNotMatch(plan([1, 2, 3].map((i) => ({ id: `d${i}`, status: "done" }))), MORE);
+  assert.match(plan([{ id: "d4", status: "done" }]), /^.*4 sub-steps of task "다섯" \(w5\)/);
+  assert.doesNotMatch(plan([1, 2, 3].map((i) => ({ id: `d${i + 4}`, status: "done" }))), MORE, "알린 뒤 3개");
+  assert.match(plan([{ id: "d8", status: "done" }, { id: "d9", status: "doing" }]), MORE, "알린 뒤 4개째");
+  // 판서가 오면 다시 센다(판서 앞뒤 10초 안에 끝난 단계는 그 판서가 다룬 것)
+  plan([...[1, 2, 3, 4, 5].map((i) => sub(`e${i}`, "w5", "todo"))]);
+  ex("다섯의 중간 결론");
+  assert.doesNotMatch(plan([1, 2, 3, 4].map((i) => ({ id: `e${i}`, status: "done" }))), MORE, "판서 바로 뒤에 닫은 단계는 세지 않음");
+  // 하위 에이전트가 도는 동안에는 알리지 않는다
+  plan([{ id: "w6", title: "여섯", status: "doing" }, sub("f1", "w6", "doing")]);
+  applyRes(s, [{ k: "tl", v: { type: "fact", seq: 1, t, step: null, f: "agent-start", agent: "ag1" } }]);
+  assert.doesNotMatch(plan([{ id: "f1", status: "done" }, { id: "w6", status: "done" }]), NO);
+});
+
+test("판서 알림 세는 시점: 판서 10초 뒤부터 다시 4개, 둘째 장이 오면 그 뒤부터, 작업마다 따로, 끝난 작업에는 ②가 없음", () => {
+  const s = newScene();
+  let t = 100_000;
+  const plan = (steps) => { const r = evalPlan(s, { steps }, { t }); applyRes(s, r.res); t += 60_000; return r.msg; };
+  const ex = (title) => applyRes(s, evalExplain(s, { title, parts: [{ head: "칸" }] }, { t: t - 1 }).res); // 다음 plan 바로 앞
+  const subs = (p, n, parent) => Array.from({ length: n }, (_, i) => ({ id: `${p}${i + 1}`, title: `${p}${i + 1}`, parent, status: "todo" }));
+  const done = (...ids) => ids.map((id) => ({ id, status: "done" }));
+  const MORE = /sub-steps of task/;
+  plan([{ id: "w", title: "W", status: "doing" }, ...subs("a", 30, "w")]);
+  plan(done("a1"));
+  ex("첫 장");
+  assert.doesNotMatch(plan(done("a2", "a3", "a4")), MORE, "판서 바로 뒤 10초 안");
+  assert.doesNotMatch(plan(done("a5", "a6", "a7")), MORE, "판서 뒤 3개");
+  let msg = plan(done("a8"));
+  assert.match(msg, /^.*4 sub-steps of task "W" \(w\).*task:"w"/, "판서 뒤 4개, 작업 id 를 알림");
+  plan(done("a9"));
+  ex("둘째 장");
+  plan(done("a10"));
+  assert.doesNotMatch(plan(done("a11", "a12", "a13")), MORE, "둘째 장이 오면 그 뒤부터");
+  assert.match(plan(done("a14")), MORE);
+  // 다른 작업의 알림이 앞 작업의 알림 때를 지우지 않는다
+  plan([{ id: "v", title: "V", status: "doing" }, ...subs("b", 9, "v")]);
+  assert.match(plan(done("b1", "b2", "b3", "b4")), /task "V"/);
+  assert.doesNotMatch(plan(done("a15")), MORE);
+  // 장이 있는 작업을 하위 단계와 함께 닫으면 아무 알림도 없다
+  msg = plan([...done("a16", "a17", "a18", "a19"), { id: "w", status: "done" }]);
+  assert.doesNotMatch(msg, /whiteboard page/);
+});
+
+test("판서 알림: 작업마다 끝남 알림은 한 번, 끝난 작업의 id 를 다시 쓰면 앞 작업의 단계는 세지 않고 새로 알림", () => {
+  const s = newScene();
+  let t = 100_000;
+  const plan = (steps) => { const r = evalPlan(s, { steps }, { t }); applyRes(s, r.res); t += 60_000; return r.msg; };
+  const NO = /without a whiteboard page/, MORE = /sub-steps of task/;
+  // 하위 단계를 하나씩 붙여 닫는 작업(대기·막힘 포함)에 한 번만 알린다
+  plan([{ id: "w", title: "W", status: "doing" }, { id: "x0", title: "x0", parent: "w", status: "doing" }]);
+  assert.match(plan([{ id: "x0", status: "done" }]), NO);
+  for (let i = 1; i < 4; i++) {
+    plan([{ id: `x${i}`, title: `x${i}`, parent: "w", status: "doing" }]);
+    assert.doesNotMatch(plan([{ id: `x${i}`, status: "done" }]), NO, `x${i}`);
+  }
+  // 끝난 작업의 id 를 새 제목으로 다시 쓰면 앞 작업의 끝난 단계 4개(x0~x3)는 새 작업의 것이 아니다
+  plan([{ id: "w", status: "done" }]);
+  assert.doesNotMatch(plan([{ id: "w", title: "W 새로", status: "doing" }, { id: "y1", title: "y1", parent: "w", status: "doing" }]), MORE);
+  assert.doesNotMatch(plan([{ id: "y1", note: "x" }]), MORE);
+  assert.match(plan([{ id: "y1", status: "done" }]), NO, "새 작업에는 다시 알림");
 });
 
 test("판서(explain) 입력 검사: 틀린 필드는 버리고 긴 글은 자르며 알림, title·parts 가 없거나 크면 거부", () => {
@@ -1130,8 +1241,9 @@ test("판서(explain) 검토 고침: task 인자, 지운 작업, id 다시 쓴 �
   plan([{ id: "b", status: "done" }, { id: "w2", status: "done" }, { id: "w1", title: "하나 다시", status: "doing" }, { id: "a", title: "새 일", parent: "w1", status: "doing" }]);
   const r = ex({ title: "새 하나", parts: [{ head: "칸" }] });
   assert.equal(r.msg, "판서 3/3장 새로 · 작업 「하나 다시」");
-  const keys = Object.values(s.explains).sort((x, y) => x.ord - y.ord).map((p) => [p.key.replace(/@\d+$/, "@t"), p.task, p.page.title]);
-  assert.deepEqual(keys, [["w1@t", "하나", "하나의 결론"], ["w2", "둘", "x"], ["w1", "하나 다시", "새 하나"]]);
+  const keys = Object.values(s.explains).sort((x, y) => x.ord - y.ord).map((p) => [p.key, pageTaskTitle(s, p), p.page.title]);
+  assert.deepEqual(keys, [["w1", "하나", "하나의 결론"], ["w2", "둘", "x"], ["w1#3", "하나 다시", "새 하나"]]);
+  assert.deepEqual(pagesOfTask(s, "w1").map((p) => p.key), ["w1#3"], "앞 작업의 장은 이 작업의 장이 아님");
   // 자리 번호는 다른 칸이 쓴 id 를 건너뛴다
   const ids = ex({ title: "id", parts: [{ id: "p2", head: "A" }, { head: "B" }, { head: "C" }] }).res.at(-1).v.page.parts.map((p) => p.id);
   assert.deepEqual(ids, ["p2", "p3", "p4"]);
