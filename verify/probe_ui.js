@@ -1573,15 +1573,15 @@ async function main() {
   await open(sid);
 
   // 14: 글꼴·탭 아이콘·역할별 색, 주의 띠 접기·닫기, 승인 대기, 설정 창, 그림 끌어 옮기기
-  await check("글꼴·탭: 명조(Noto Serif KR)·Pretendard 를 이 서버에서 받아 본문은 명조, 12px 보조 글은 Pretendard 로 쓰고, 탭 아이콘과 「· AnyTaskView」 제목이 있음", async () => {
+  await check("글꼴·탭: 본고딕·명조(판서)를 이 서버에서 받아 본문·작은 글은 본고딕(Noto Sans KR)으로 쓰고, 탭 아이콘과 「· AnyTaskView」 제목이 있음", async () => {
     const r = await evaluate(`(async () => {
-      const faces = (await document.fonts.load('12px "Pretendard Variable"', '가A1')).length && (await document.fonts.load('600 14px "Noto Serif KR"', '가A1')).length;
+      const faces = (await document.fonts.load('12px "Noto Sans KR"', '가A1')).length && (await document.fonts.load('600 14px "Noto Serif KR"', '가A1')).length;
       const tag = document.createElement('span'); tag.className = 'tag'; document.body.append(tag); const small = getComputedStyle(tag).fontFamily; tag.remove();
       const icon = document.querySelector('link[rel="icon"]')?.getAttribute('href');
       const res = await fetch(icon);
       return { faces, family: getComputedStyle(document.body).fontFamily, small, icon, status: res.status, type: res.headers.get('content-type'), title: document.title };
     })()`);
-    expect(r.faces > 0 && r.family.startsWith('"Noto Serif KR"') && r.small.startsWith('"Pretendard Variable"'), `글꼴 ${r.faces} ${r.family} / ${r.small}`);
+    expect(r.faces > 0 && r.family.startsWith('"Noto Sans KR"') && r.small.startsWith('"Noto Sans KR"'), `글꼴 ${r.faces} ${r.family} / ${r.small}`);
     expect(r.icon === "/icon.svg" && r.status === 200 && r.type.startsWith("image/svg+xml"), `아이콘 ${r.icon} ${r.status} ${r.type}`);
     expect(r.title.endsWith(" · AnyTaskView"), `제목 ${r.title}`);
     return r.title;

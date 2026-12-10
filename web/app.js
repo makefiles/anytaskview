@@ -385,15 +385,19 @@ function followNow() {
 // SharedWorker 는 탭이 하나라도 열려 있으면 살아 있어, 판을 올린 뒤 새로 고친 탭도 옛 worker 에 붙는다.
 // hub.js 나 /api/sub 의 약속을 바꾸면 HUB_VERSION 을 올려 새 worker 를 따로 띄운다(주소가 다르면 다른 worker)
 const HUB_VERSION = 1;
+// 살아 있던 worker 는 붙자마자 목록을 보내는데, 받을 통로(target)는 connect 가 만든다. 그래서 connect 바로 앞에서 띄운다
+// (사이에 await 가 끼면 목록을 잃어 세션이 뜨지 않았다)
 let hub = null;
-try {
-  if (typeof SharedWorker === "function") {
-    const w = new SharedWorker(`/hub.js?v=${HUB_VERSION}`, { name: "atv-hub" });
-    hub = { port: w.port, target: null };
-    w.port.onmessage = (ev) => hub?.target?.dispatchEvent(new MessageEvent(ev.data.ev, { data: ev.data.data }));
-    w.addEventListener("error", () => { if (hub) { hub = null; connect(state.sid); } });
-  }
-} catch { hub = null; }
+function startHub() {
+  try {
+    if (typeof SharedWorker === "function") {
+      const w = new SharedWorker(`/hub.js?v=${HUB_VERSION}`, { name: "atv-hub" });
+      hub = { port: w.port, target: null };
+      w.port.onmessage = (ev) => hub?.target?.dispatchEvent(new MessageEvent(ev.data.ev, { data: ev.data.data }));
+      w.addEventListener("error", () => { if (hub) { hub = null; connect(state.sid); } });
+    }
+  } catch { hub = null; }
+}
 // EventSource 처럼 쓰는 사건 통로. 나눠 쓰는 연결이면 worker 에 보는 세션을 알리고, 그 세션은 스냅샷부터 다시 받는다
 function openEvents(sid) {
   if (!hub) return new EventSource(sid ? `/events?session=${encodeURIComponent(sid)}` : "/events");
@@ -3655,6 +3659,7 @@ document.addEventListener("keydown", (ev) => {
 });
 
 window.__atv = state; // 화면 검사 도구가 상태를 읽는다
-// 그림 칸은 처음 그릴 때 글 폭을 재고 글꼴이 바뀌어도 다시 재지 않으므로, 본문 명조 두 벌을 받은 뒤 잇는다(늦어도 1.5초 뒤에는 잇는다)
-await Promise.race([Promise.all(["400", "600"].map((w) => document.fonts.load(`${w} 14px "Noto Serif KR"`, "가A"))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+// 그림 칸은 처음 그릴 때 글 폭을 재고 글꼴이 바뀌어도 다시 재지 않으므로, 본문 글꼴을 받은 뒤 잇는다(늦어도 1.5초 뒤에는 잇는다)
+await Promise.race([Promise.all(["400", "600"].map((w) => document.fonts.load(`${w} 14px "Noto Sans KR"`, "가A"))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+startHub();
 connect(null);
