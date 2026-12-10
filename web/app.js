@@ -3655,4 +3655,6 @@ document.addEventListener("keydown", (ev) => {
 });
 
 window.__atv = state; // 화면 검사 도구가 상태를 읽는다
+// 그림 칸은 처음 그릴 때 글 폭을 재고 글꼴이 바뀌어도 다시 재지 않으므로, 본문 명조 두 벌을 받은 뒤 잇는다(늦어도 1.5초 뒤에는 잇는다)
+await Promise.race([Promise.all(["400", "600"].map((w) => document.fonts.load(`${w} 14px "Noto Serif KR"`, "가A"))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
 connect(null);

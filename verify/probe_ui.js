@@ -1573,14 +1573,15 @@ async function main() {
   await open(sid);
 
   // 14: 글꼴·탭 아이콘·역할별 색, 주의 띠 접기·닫기, 승인 대기, 설정 창, 그림 끌어 옮기기
-  await check("글꼴·탭: Pretendard 를 이 서버에서 받아 쓰고, 탭 아이콘과 「· AnyTaskView」 제목이 있음", async () => {
+  await check("글꼴·탭: 명조(Noto Serif KR)·Pretendard 를 이 서버에서 받아 본문은 명조, 12px 보조 글은 Pretendard 로 쓰고, 탭 아이콘과 「· AnyTaskView」 제목이 있음", async () => {
     const r = await evaluate(`(async () => {
-      const faces = await document.fonts.load('14px "Pretendard Variable"', '가A1');
+      const faces = (await document.fonts.load('12px "Pretendard Variable"', '가A1')).length && (await document.fonts.load('600 14px "Noto Serif KR"', '가A1')).length;
+      const tag = document.createElement('span'); tag.className = 'tag'; document.body.append(tag); const small = getComputedStyle(tag).fontFamily; tag.remove();
       const icon = document.querySelector('link[rel="icon"]')?.getAttribute('href');
       const res = await fetch(icon);
-      return { faces: faces.length, family: getComputedStyle(document.body).fontFamily, icon, status: res.status, type: res.headers.get('content-type'), title: document.title };
+      return { faces, family: getComputedStyle(document.body).fontFamily, small, icon, status: res.status, type: res.headers.get('content-type'), title: document.title };
     })()`);
-    expect(r.faces > 0 && r.family.startsWith('"Pretendard Variable"'), `글꼴 ${r.faces} ${r.family}`);
+    expect(r.faces > 0 && r.family.startsWith('"Noto Serif KR"') && r.small.startsWith('"Pretendard Variable"'), `글꼴 ${r.faces} ${r.family} / ${r.small}`);
     expect(r.icon === "/icon.svg" && r.status === 200 && r.type.startsWith("image/svg+xml"), `아이콘 ${r.icon} ${r.status} ${r.type}`);
     expect(r.title.endsWith(" · AnyTaskView"), `제목 ${r.title}`);
     return r.title;
@@ -2461,7 +2462,7 @@ async function main() {
     await evaluate(`document.getElementById('tab-talk').click()`);
     await waitFor(`(() => { const s = document.getElementById('talk-svg'); return !s.hasAttribute('hidden') && [...s.querySelectorAll('text')].some((t) => t.textContent === '원인은 빈 줄'); })()`);
     expect(await evaluate(`getComputedStyle(document.getElementById('canvas-scroll')).display === 'none' && document.getElementById('talk-dot').hidden`), "판서를 열었는데 그림 칸이 보이거나 점이 남음");
-    expect(await evaluate(`document.querySelector('#talk-svg text').getAttribute('font-family').includes('Pretendard') && document.fonts.check('700 28px "Pretendard Variable"')`), "판서 글꼴을 받지 못함");
+    expect(await evaluate(`[...document.querySelectorAll('#talk-svg text')].some((t) => t.getAttribute('font-family').startsWith('"Noto Serif KR"')) && document.fonts.check('700 28px "Noto Serif KR"')`), "판서 글꼴(명조)을 받지 못함");
     const no = await evaluate(`document.getElementById('tv-no').textContent`);
     // 판서를 보는 동안 그림에 상자가 늘어도, 그림으로 돌아오면 제 크기로 배치된다(숨은 칸에서 재지 않음)
     await mcp("draw", { ops: [{ id: "talk-box", kind: "box", label: "판서 보는 동안 더한 상자", status: "wait" }] });

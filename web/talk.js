@@ -1,18 +1,17 @@
 // 판서: explain 도구가 보낸 한 장(lib/scene.js evalExplain)을 그린다.
 // LLM 은 글과 틀(layout)만 보내고 자리·색·크기는 모두 여기서 정한다. 틀은 칸 가로 한 줄(row, 기본)·비교표(compare)·
 // 전후(before-after)·가운데와 가지(hub)·시간 순서(timeline)·2×2(matrix)이고, 칸마다 색 하나(강조색은 강조·고른 안·정리 전용)다.
-// 선·도형은 roughjs(전역 rough, /vendor/rough.js)로 그리되 흔들림(roughness·bowing)을 꺼 반듯하게, 글씨는 화면과 같은 Pretendard
-// (48 단위: 손글씨·손그림 느낌이 읽기 어렵다는 사용자 의견). 겉모양은 다이어그램 디자인 스킬의 기본 모양(회색 종이·흰 칸·명조 제목·
+// 선·도형은 roughjs(전역 rough, /vendor/rough.js)로 그리되 흔들림(roughness·bowing)을 꺼 반듯하게(48 단위: 손글씨·손그림 느낌이
+// 읽기 어렵다는 사용자 의견), 글씨는 화면과 같은 명조 Noto Serif KR(49 단위). 겉모양은 다이어그램 디자인 스킬의 기본 모양(회색 종이·흰 칸·명조 제목·
 // 고정폭 머리줄·강조색 하나)을 따르되, 한눈에 읽히도록 글자 크기·굵은 테두리·칸마다 색은 판서 것을 지킨다(48 단위 사용자 결정).
 // 글 폭을 재므로 svg 가 보일 때(display 가 none 이 아닐 때), 글꼴을 받은 뒤에 불러야 한다(fontReady)
 export const TALK_W = 1280, TALK_H = 800;
-const FONT = '"Pretendard Variable", sans-serif';
-// 다이어그램 디자인 스킬의 글꼴 짝: 제목은 명조, 머리줄·번호는 고정폭(한글은 Pretendard 로 넘어감). 둘 다 컴퓨터에 깔린 글꼴을 쓴다
-const SERIF = '"Noto Serif KR", "Noto Serif CJK KR", "Nanum Myeongjo", AppleMyungjo, Batang, serif';
+// 제목과 칸 글은 묶어 둔 명조(없는 글자는 컴퓨터의 명조), 머리줄·번호는 다이어그램 디자인 스킬처럼 고정폭(한글은 Pretendard 로 넘어감)
+const FONT = '"Noto Serif KR", "Noto Serif CJK KR", AppleMyungjo, "Nanum Myeongjo", Batang, serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Pretendard Variable", monospace';
-// 아래 글자 크기들은 손글씨(나눔손글씨 펜)에 맞춘 값이다. Pretendard 는 같은 크기에서 글자가 커 한 번에 줄인다
+// 아래 글자 크기들은 손글씨(나눔손글씨 펜)에 맞춘 값이다. 지금 글꼴들은 같은 크기에서 글자가 커 한 번에 줄인다
 const SCALE = 0.8;
-export const fontReady = () => Promise.all([500, 700].map((w) => document.fonts.load(`${w} 28px "Pretendard Variable"`))).catch(() => {});
+export const fontReady = () => Promise.all([...[500, 700].map((w) => document.fonts.load(`${w} 28px "Noto Serif KR"`, "가A")), document.fonts.load('500 28px "Pretendard Variable"', "가")]).catch(() => {});
 
 // 색 두 벌(다이어그램 디자인 스킬의 기본 색): 밝은 테마는 회색 종이에 흰 칸, 어두운 테마는 짙은 남색 종이에 조금 밝은 칸.
 // board: 판 바탕, card: 칸 바탕(색 칠한 꼬리표·머리표 위 글자에도 씀), red: 강조색 하나(강조 글·표시·고른 안·정리·가운데 타원), core: 그 강조색을 옅게 깐
@@ -540,7 +539,7 @@ export function drawTalk(svg, rec, dark = false) {
   // 머리줄(판서 · 받은 시각) 아래 명조 제목. 판 폭을 넘으면 글자를 줄인다(손글씨 글꼴보다 넓은 글꼴에서 40자 제목이 판 밖으로 나갔다)
   const d = new Date(rec.t);
   text(M + 6, 36, `판서 · ${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, { size: 22, color: C.soft, font: MONO, spacing: "0.12em" });
-  const titleW = TALK_W - 2 * M - 20, title = text(M + 4, 90, B.title, { size: 62, font: SERIF, weight: 500 });
+  const titleW = TALK_W - 2 * M - 20, title = text(M + 4, 90, B.title, { size: 62, weight: 500 });
   if (title.getComputedTextLength() > titleW) title.setAttribute("font-size", (62 * SCALE * titleW) / title.getComputedTextLength());
   if (B.sub) text(M + 6, 136, B.sub, { size: 30, color: C.mut });
 

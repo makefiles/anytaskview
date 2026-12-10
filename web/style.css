@@ -43,15 +43,19 @@
   color-scheme: dark;
 }
 
-/* 글꼴: Pretendard(한글은 본고딕을 다듬은 꼴, 영문은 Inter 기반, OFL). 이 PC 밖에서 받지 않도록 web/vendor 에 묶었다.
+/* 글꼴: 화면 글은 판서와 같은 명조 Noto Serif KR(49 단위, 사용자 결정 2026-12-10), 12px 이하 보조 글은 Pretendard(한글은 본고딕을
+   다듬은 꼴, 영문은 Inter 기반), 코드·시각·숫자는 고정폭이다. 둘 다 OFL 이고 이 PC 밖에서 받지 않도록 web/vendor 에 묶었다.
+   명조는 보통(400·500)과 약간 굵게(600 이상) 두 벌에 한글 2,350자만 담았고, 그 밖의 글자는 컴퓨터의 명조로 보인다.
    주소의 ?v= 는 판이다(서버가 오래 캐시하므로 판을 바꾸면 이 값도 바꾼다) */
 @font-face { font-family: "Pretendard Variable"; font-weight: 45 920; font-style: normal; font-display: swap; src: url("/vendor/PretendardVariable.woff2?v=1.3.9") format("woff2-variations"); }
+@font-face { font-family: "Noto Serif KR"; font-weight: 100 500; font-style: normal; font-display: swap; src: url("/vendor/NotoSerifKR-Regular.woff2?v=2.003") format("woff2"); }
+@font-face { font-family: "Noto Serif KR"; font-weight: 600 900; font-style: normal; font-display: swap; src: url("/vendor/NotoSerifKR-SemiBold.woff2?v=2.003") format("woff2"); }
 /* 글자는 14(본문)·13(타임라인·보조 글)·12(표지·코드·작은 단추) 셋에 패널 제목(h2) 15 만 더해 쓰고, 줄 높이는 px 로 4px 격자에 맞춘다 */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; } /* display 를 정한 요소도 hidden 이면 숨긴다 */
 html, body { height: 100%; margin: 0; }
 body {
-  background: var(--bg); color: var(--fg); font: 14px/20px "Pretendard Variable", Pretendard, system-ui, "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+  background: var(--bg); color: var(--fg); font: 14px/20px "Noto Serif KR", "Noto Serif CJK KR", AppleMyungjo, "Nanum Myeongjo", Batang, serif;
   word-break: keep-all; overflow-wrap: break-word; /* 한국어를 낱말 중간에서 끊지 않되, 칸보다 긴 낱말은 끊어 넘치지 않게 */
   display: grid; grid-template-rows: auto auto 1fr auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; /* 맨 위 줄의 최소 폭이 화면 폭을 밀어내지 않게 */
 }
@@ -358,7 +362,7 @@ button.atag[aria-pressed="true"] { border-color: var(--ac); box-shadow: inset 0 
 #tl-body li .when { color: var(--muted); font-size: 13px; margin-right: 6px; font-variant-numeric: tabular-nums; }
 /* 타임라인: 시각 | 종류 표지 | 글 세 칸. 표지 칸 폭을 고정해 글 머리가 줄마다 맞고, 넘어간 줄도 글 머리 아래에서 잇는다.
    하위 에이전트 줄(.sub)은 들여 쓰지 않고 흐린 글자로만 가른다(들여 쓰면 글 머리가 어긋난다) */
-#tl-body li:not(.new-mark) { display: grid; grid-template-columns: 58px 64px minmax(0, 1fr); column-gap: 6px; align-items: baseline; }
+#tl-body li:not(.new-mark) { display: grid; grid-template-columns: 60px 64px minmax(0, 1fr); column-gap: 6px; align-items: baseline; }
 #tl-body li .when { font-weight: 400; margin: 0; } /* 굵은 줄(사용자·화판 글)에서도 칸 폭을 넘지 않게 */
 #tl-body li .tl-k { justify-self: start; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-weight: 400; }
 #tl-body li.sub { padding-left: 0; }
@@ -685,3 +689,8 @@ button.badge.doc { border: 0; font: inherit; font-size: 12px; cursor: pointer; }
 body.only-doc { grid-template-rows: minmax(0, 1fr); }
 body.only-doc #top, body.only-doc #band, body.only-doc #sessions, body.only-doc .split, body.only-doc #side, body.only-doc #replay, body.only-doc #basket, body.only-doc #dv-canvas, body.only-doc #dv-pop { display: none; }
 body.only-doc main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+
+/* 글꼴 나눔(49): 12px 이하 보조 글과 상태 기호(.ico)는 명조 획이 흐려 Pretendard, 시각·숫자는 자릿수가 맞는 고정폭(코드·경로·명령은 각 규칙대로 고정폭) */
+button.mini, .chip, .elabel, .ico, .part .fsum, .part .stchip, .badge, .part.mermaid .merr, .tree .head > .tog, .tag, .atag, #plan-agents, .lltag, #tl-new, #tl-body li.new-mark, #tl-body .k, #tl-body .times, .ghead .gtog, .ghead .gfold, #ask, .tree .head .mail, #c-list .k, #tl-full .dhead, .sess .ract, .srow > .moreline, .gempty, #group-menu .gm-title, #group-menu .gm-hint, .s-keys, .s-head, .s-kind, .s-meta, .s-status, #docs-body .dkind, #docs-body .dsub, #docs-body .dwhen, button.badge.doc { font-family: "Pretendard Variable", Pretendard, system-ui, "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; }
+#tl-body li .when, .sess .rprog > b, #speed, .part.progress .num, #tl-body .dadd, #tl-body .ddel { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+#tl-body li .when { font-size: 12px; } /* 고정폭은 글자가 넓어 시각 칸(60px)에 맞게 한 단계 작게 */
