@@ -681,7 +681,7 @@ function render({ list = true, view = true } = {}) {
 }
 
 // ---- 가운데 칸: 그림 | 판서(39) ----
-// 판서는 explain 도구가 결론마다 한 장씩 보내 쌓인 화이트보드다(lib/scene.js evalExplain, 그리기는 web/talk.js).
+// 판서는 explain 도구가 결론마다 한 장씩 보내 쌓인 장들이다(lib/scene.js evalExplain, 그리기는 web/talk.js).
 // 어느 쪽을 보는지는 이 브라우저에 하나로 기억한다. 끝 장을 보는 중이면 새 장으로 넘어간다(사용자 결정 2026-12-01).
 // 앞 장이나 그림을 보는 중이면 그대로 두고 ▶ 나 「판서」 탭에 점을 붙인다(2026-11-23). 본 때는 장마다 이 브라우저에 둔다
 const talkOn = () => store.get("atv.center") === "talk";
@@ -730,7 +730,7 @@ function renderTalk(scene) {
   }
   const unseen = (p) => !state.replay && (talkSeen[p.key] || 0) < p.t;
   $("talk-dot").hidden = on || !pages.some(unseen);
-  $("tab-talk").title = !on && pages.some(unseen) ? "판서: 아직 보지 않은 장이 있습니다" : "판서: 결론이 날 때마다 에이전트가 핵심을 한 장으로 정리한 화이트보드";
+  $("tab-talk").title = !on && pages.some(unseen) ? "판서: 아직 보지 않은 장이 있습니다" : "판서: 결론이 날 때마다 에이전트가 핵심을 한 장으로 정리합니다";
   if (!on) { talkSig = ""; return; } // 돌아오면 다시 그린다
   const i = shown ? pages.indexOf(shown) : -1;
   $("tv-no").textContent = pages.length ? `${i + 1} / ${pages.length}` : "";
@@ -754,7 +754,7 @@ function renderTalk(scene) {
   }
   $("talk-svg").toggleAttribute("hidden", !shown); // svg 요소에는 hidden 속성 값(프로퍼티)이 없다
   if (!shown) { talkSig = ""; return; }
-  // 같은 장을 다시 그리지 않는다(테마가 바뀌면 다시 그린다). 글 폭을 재므로 손글씨 글꼴을 받은 뒤에 그린다
+  // 같은 장을 다시 그리지 않는다(테마가 바뀌면 다시 그린다). 글 폭을 재므로 글꼴을 받은 뒤에 그린다
   const dark = theme() === "dark", sig = `${state.sid}|${shown.key}|${shown.t}|${shown.ord}|${dark}`;
   if (sig === talkSig) return;
   talkSig = sig;

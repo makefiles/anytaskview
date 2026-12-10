@@ -271,7 +271,7 @@ async function main() {
     const group = await ev(`(() => { const r = document.querySelector('#sessions .gsec[data-pid]').getBoundingClientRect(); return { x: Math.max(0, r.left - 4), y: Math.max(0, r.top - 4), width: r.width + 8, height: r.height + 8 }; })()`);
     await shot("project", theme, group);
     // 판서: 가운데 칸을 「판서」 로 바꿔 찍고 그림으로 되돌린다(고른 칸은 이 브라우저에 남는다).
-    // 줄이면 손글씨가 읽히지 않으므로 창을 넓혀 판(최대 1600px)만 자른다
+    // 줄이면 글씨가 읽히지 않으므로 창을 넓혀 판(최대 1600px)만 자른다
     await viewport(2200, 1400);
     await open(A, theme);
     await ev(`document.getElementById('tab-talk').click()`);

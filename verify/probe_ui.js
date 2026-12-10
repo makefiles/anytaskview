@@ -2455,13 +2455,13 @@ async function main() {
   await open(sid);
 
   // ---- 39: 판서 ----
-  await check("판서: explain 한 장을 「판서」 칸에 손글씨로 그리고, 그림을 보는 중에는 탭에 점, 「그림」 으로 돌아오면 그림 칸", async () => {
+  await check("판서: explain 한 장을 「판서」 칸에 그리고, 그림을 보는 중에는 탭에 점, 「그림」 으로 돌아오면 그림 칸", async () => {
     await mcp("explain", { title: "원인은 빈 줄", parts: [{ id: "a", head: "문제", icon: "bug", lines: ["빈 줄에서 멈춤"] }, { id: "b", head: "해결", icon: "check", lines: [{ t: "경계값 고침", mark: "underline" }] }], arrows: [{ from: "a", to: "b", label: "그래서" }], summary: "빈 줄은 건너뛴다" });
     await waitFor(`!document.getElementById('talk-dot').hidden`);
     await evaluate(`document.getElementById('tab-talk').click()`);
     await waitFor(`(() => { const s = document.getElementById('talk-svg'); return !s.hasAttribute('hidden') && [...s.querySelectorAll('text')].some((t) => t.textContent === '원인은 빈 줄'); })()`);
     expect(await evaluate(`getComputedStyle(document.getElementById('canvas-scroll')).display === 'none' && document.getElementById('talk-dot').hidden`), "판서를 열었는데 그림 칸이 보이거나 점이 남음");
-    expect(await evaluate(`document.querySelector('#talk-svg text').getAttribute('font-family').includes('Nanum Pen Script') && document.fonts.check('28px "Nanum Pen Script"')`), "손글씨 글꼴을 받지 못함");
+    expect(await evaluate(`document.querySelector('#talk-svg text').getAttribute('font-family').includes('Pretendard') && document.fonts.check('700 28px "Pretendard Variable"')`), "판서 글꼴을 받지 못함");
     const no = await evaluate(`document.getElementById('tv-no').textContent`);
     // 판서를 보는 동안 그림에 상자가 늘어도, 그림으로 돌아오면 제 크기로 배치된다(숨은 칸에서 재지 않음)
     await mcp("draw", { ops: [{ id: "talk-box", kind: "box", label: "판서 보는 동안 더한 상자", status: "wait" }] });
@@ -2479,12 +2479,14 @@ async function main() {
     return no;
   });
   // ---- 43: 판서 틀 ----
-  await check("판서 틀: 비교형·전후형·중심형을 그 틀로 그리고(읽을 글에 기준·전후·가운데), 글이 판 밖으로 나가지 않음", async () => {
+  await check("판서 틀: 비교형·전후형·중심형·시간 순서·2×2 를 그 틀로 그리고(읽을 글에 기준·전후·가운데·사분면), 글이 판 밖으로 나가지 않음", async () => {
     const inside = `(() => { const s = document.getElementById('talk-svg'), r = s.getBoundingClientRect(); return [...s.querySelectorAll('text')].filter((t) => t.textContent && t.getBoundingClientRect().width > 0).every((t) => { const b = t.getBoundingClientRect(); return b.left >= r.left - 2 && b.right <= r.right + 2 && b.top >= r.top - 2 && b.bottom <= r.bottom + 2; }); })()`;
     const pages = [
       [{ layout: "compare", title: "어느 쪽?", rows: ["속도", "위험"], parts: [{ head: "색인", mark: "pick", lines: ["-70%", "작음"] }, { head: "캐시", lines: ["-90%", { t: "옛 값", em: true }] }], summary: "색인부터" }, "속도 -70%", "고름"],
       [{ layout: "before-after", title: "무엇이 바뀌었나", parts: [{ id: "b", head: "고치기 전", lines: ["360px 그대로"] }, { id: "a", head: "고친 뒤", lines: ["500px 로 돌아옴"] }], arrows: [{ from: "b", to: "a", label: "값 분리" }] }, "전: 고치기 전", "값 분리"],
       [{ layout: "hub", title: "판서란?", parts: [{ id: "c", head: "판서", lines: ["결론마다 한 장"] }, { id: "w", head: "언제", lines: ["결론이 났을 때"] }, { head: "무엇", lines: ["핵심"] }, { head: "어떻게", lines: ["글만 보냄"] }], arrows: [{ from: "c", to: "w", label: "그릴 때" }] }, "가운데: 판서", "그릴 때"],
+      [{ layout: "timeline", title: "이틀 동안", parts: [{ head: "12-08 17:00", lines: ["링크 오류"] }, { head: "12-08 18:30", lines: ["경로 고침"] }, { head: "12-09 02:00", lines: ["야간 빌드 성공"] }, { head: "12-09 10:30", lines: [{ t: "설치 되돌림", em: true }] }, { head: "12-10 09:40", lines: ["다시 통과"] }], summary: "남은 것은 되돌림 하나" }, "5. 12-10 09:40", "다시 통과"],
+      [{ layout: "matrix", title: "고칠 것 고르기", rows: ["드는 품 (작다 → 크다)", "효과 (작다 → 크다)"], parts: [{ head: "바로 하기", lines: ["글꼴"] }, { head: "계획해서" }, { head: "나중에" }, { head: "하지 않기" }], memo: { head: "기준", lines: ["시험 뒤 다시 보기"] }, summary: "품이 작고 효과 큰 것부터" }, "오른쪽 아래: 하지 않기", "효과 (작다 → 크다)"],
     ];
     // 바로 앞 항목이 띠 「보기」 로 그림 부품에 간 뒤다. 판서 탭이 한 번에 열려야 한다(1.8.0 에서는 남은 이동 대상이 그림으로 되돌렸다)
     await evaluate(`document.getElementById('tab-talk').click()`);
@@ -2502,12 +2504,12 @@ async function main() {
       }
       expect(await evaluate(inside), `${input.layout}: 판 밖으로 나간 글이 있음`);
     }
-    // 45: 테마를 바꾸면 판서를 그 테마의 색으로 다시 그린다(어두운 테마는 어두운 판). 끝나면 처음 테마로 돌린다
+    // 45: 테마를 바꾸면 판서를 그 테마의 색으로 다시 그린다(어두운 테마는 짙은 남색 종이, 48). 끝나면 처음 테마로 돌린다
     const board = `document.querySelector('#talk-svg .tk rect')?.getAttribute('fill')`;
     const was = await evaluate(`document.documentElement.dataset.theme || ''`), before = await evaluate(board);
     const themeTo = async (t) => { for (let i = 0; i < 3 && (await evaluate(`document.documentElement.dataset.theme || ''`)) !== t; i++) await evaluate(`document.getElementById('theme').click()`); };
     await themeTo("dark");
-    await waitFor(`${board} === '#24272d'`);
+    await waitFor(`${board} === '#2d3142'`);
     await themeTo(was);
     await waitFor(`${board} === ${JSON.stringify(before)}`);
     await evaluate(`document.getElementById('tab-canvas').click()`);

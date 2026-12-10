@@ -10,7 +10,7 @@
 **English summary.** anytaskview is a Linux plugin for Claude Code and OpenAI Codex that shows what the coding agent is doing on a live board in your local browser.
 
 - The agent posts its plan, a diagram of the problem and its decisions. Hooks add file edits (with diffs), commands and subagents automatically.
-- When the work reaches a conclusion, the agent sums it up as a hand-drawn whiteboard page (판서).
+- When the work reaches a conclusion, the agent sums it up as a whiteboard page (판서).
 - Session cards show each conversation's progress and what it waits for. You can point at a box and send the agent a comment.
 - Claude Code: run `claude plugin marketplace add makefiles/anytaskview` and `claude plugin install anytaskview@anytaskview`, then start a new session and ask the agent to open the board. Codex (plugin commands, allowing the board tools, trusting the hooks) and every other step are in [INSTALL.md](INSTALL.md); its steps are in Korean, each with a command and a check. Agents given only this URL should follow INSTALL.md from the top.
 - Needs Linux (Windows through WSL) and Node.js 22.12 or later. The UI is in Korean. The board listens on 127.0.0.1 only and needs a token ([SECURITY.md](SECURITY.md)). License: Apache-2.0.
@@ -23,7 +23,7 @@ Claude and the Claude logo are trademarks of Anthropic, PBC; Codex, ChatGPT and 
 
 - 에이전트가 작업과 단계, 문제 구조 그림, 결정 메모를 올립니다.
 - 파일 수정·명령·하위 에이전트는 훅이 자동으로 올립니다.
-- 결론이 날 때마다 에이전트가 그 핵심을 손그림 판서 한 장으로 정리합니다.
+- 결론이 날 때마다 에이전트가 그 핵심을 판서 한 장으로 정리합니다.
 - 세션 카드에서 대화마다 진척과 기다리는 결정을 봅니다.
 - 화판의 상자나 단계를 가리켜 에이전트에 의견을 보냅니다.
 
@@ -64,11 +64,11 @@ LLM 에게 맡기려면 이렇게 말합니다. 설치하는 그 세션에서는
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/talk-dark.png">
-  <img src="docs/images/talk-light.png" alt="판서 한 장: 화이트보드에 손글씨로 쓴 제목 「쿠폰이 두 번 깎인다?」 와 부제, 파랑·초록·주황 둥근 상자 셋(문제·원인·해결)과 그 사이의 「왜?」 · 「그래서」 화살표. 원인 칸은 말풍선·마름모·상자를 잇는 흐름이고 「다시 할인」 에 빨간 동그라미, 해결 칸에 초록 체크와 빨간 밑줄. 아래에 노란 포스트잇 「왜 서버 값만?」 과 「정리」 상자.">
+  <img src="docs/images/talk-light.png" alt="판서 한 장: 회색 종이 위 명조 제목 「쿠폰이 두 번 깎인다?」 와 부제, 파랑·초록·겨자색 테두리의 흰 칸 셋(01 문제·02 원인·03 해결)과 그 사이의 「왜?」 · 「그래서」 화살표. 원인 칸은 말풍선·마름모·상자를 잇는 흐름이고 「다시 할인」 에 강조색 동그라미, 해결 칸에 체크와 강조색 밑줄. 아래에 왼쪽 띠가 있는 회색 메모 「왜 서버 값만?」 과 강조색 「정리」 상자.">
 </picture>
 
 결론이 날 때마다 에이전트가 그 핵심을 한 장으로 정리하고, 긴 작업에서는 장이 쌓입니다.
-에이전트는 글과 틀(가로 칸·비교표·전후·가운데와 가지)만 고르고, 자리와 손그림은 화판이 정합니다.
+에이전트는 글과 틀(가로 칸·비교표·전후·가운데와 가지·시간 순서·2×2)만 고르고, 자리와 모양은 화판이 정합니다.
 그림 위 「그림 | 판서」 로 바꿔 보고, ◀ ▶ 로 장을 넘깁니다.
 끝 장을 보고 있으면 새 장이 올 때 그 장으로 넘어갑니다.
 

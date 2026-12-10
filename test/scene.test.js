@@ -1210,11 +1210,61 @@ test("판서(explain) 틀: layout·rows 를 받고, 틀이 못 쓰는 필드는 
   r = ex({ layout: "before-after", title: "x", parts: [{ id: "b", head: "전" }, { id: "a", head: "후" }], arrows: [{ from: "a", to: "b", label: "거꾸로" }, { from: "b", to: "a", label: "하나", dash: true }, { from: "b", to: "a", label: "둘" }] });
   assert.deepEqual(r.page.arrows, [{ from: "b", to: "a", label: "하나", dash: true }]);
   assert.match(r.msg, /arrows\[0\]\(전에서 후로 가지 않음\).*arrows\[2\]\(화살표는 하나\)/);
-  // 모르는 틀 이름은 버리고 기본 틀, rows 는 비교형에서만
+  // 모르는 틀 이름은 버리고 기본 틀, rows 는 비교형·2×2 에서만
   r = ex({ layout: "grid", title: "x", rows: ["a"], parts: [{ head: "A" }] });
   assert.equal(r.page.layout, undefined);
   assert.equal(r.page.rows, undefined);
-  assert.match(r.msg, /버림: layout, rows\(compare 에서만 씀\)/);
+  assert.match(r.msg, /버림: layout, rows\(compare·matrix 에서만 씀\)/);
+});
+
+test("판서(explain) 시간 순서·2×2 틀(48): 시간선은 칸 6개까지, 2×2 는 칸 넷과 축 이름 둘", () => {
+  const ex = (input) => { const s = newScene(); const r = evalExplain(s, input, { t: 1 }); return { msg: r.msg, page: r.res.find((x) => x.k === "explain")?.v.page }; };
+  const six = Array.from({ length: 7 }, (_, i) => ({ id: `t${i}`, head: `${i + 1}일`, icon: "clock", flow: true, note: "메모", lines: [{ t: "일", shape: "box" }] }));
+  let r = ex({ layout: "timeline", title: "x", parts: six, arrows: [{ from: "t0", to: "t1" }], steps: ["하나"] });
+  assert.equal(r.page.layout, "timeline");
+  assert.equal(r.page.parts.length, 6, "시간선은 칸 6개까지");
+  assert.equal(r.page.parts[0].icon, undefined);
+  assert.equal(r.page.parts[0].flow, undefined);
+  assert.equal(r.page.parts[0].note, undefined);
+  assert.deepEqual(r.page.parts[0].lines, [{ t: "일" }]);
+  assert.equal(r.page.arrows, undefined);
+  assert.equal(r.page.steps, undefined);
+  assert.match(r.msg, /parts\[6~\], parts\.flow\(timeline 에서 안 씀\), parts\.icon\(timeline 에서 안 씀\), parts\.note\(timeline 에서 안 씀\), arrows\(timeline 에서 안 씀\)/);
+  // 다른 틀은 칸 넷까지 그대로
+  r = ex({ layout: "row", title: "x", parts: six });
+  assert.equal(r.page.parts.length, 4);
+  r = ex({ layout: "timeline", title: "x", parts: [{ head: "하나" }] });
+  assert.equal(r.page.layout, undefined);
+  assert.match(r.msg, /layout\(timeline 는 칸 둘 이상이 필요함\)/);
+
+  const four = ["왼위", "오른위", "왼아래", "오른아래"].map((head) => ({ head, icon: "db" }));
+  r = ex({ layout: "matrix", title: "x", rows: ["품", "효과", "셋째"], parts: four, arrows: [{ from: "p1", to: "p2" }] });
+  assert.equal(r.page.layout, "matrix");
+  assert.deepEqual(r.page.rows, ["품", "효과"]);
+  assert.equal(r.page.parts[0].icon, "db", "2×2 칸은 아이콘을 그린다");
+  assert.equal(r.page.arrows, undefined);
+  assert.match(r.msg, /rows\[2~\]\(matrix 는 가로축·세로축 둘\)/);
+  r = ex({ layout: "matrix", title: "x", parts: four });
+  assert.equal(r.page.layout, "matrix");
+  assert.equal(r.page.rows, undefined, "축 이름은 없어도 된다");
+  r = ex({ layout: "matrix", title: "x", rows: ["a", "b"], parts: four.slice(0, 3) });
+  assert.equal(r.page.layout, undefined);
+  assert.equal(r.page.rows, undefined);
+  assert.match(r.msg, /layout\(matrix 는 칸 넷이 필요함\)/);
+
+  // 축 이름은 자리가 뜻이다: 가로축을 비우면 세로축 이름이 가로축으로 밀리지 않는다
+  r = ex({ layout: "matrix", title: "x", rows: [null, "효과"], parts: four });
+  assert.deepEqual(r.page.rows, ["", "효과"]);
+  r = ex({ layout: "matrix", title: "x", rows: ["", ""], parts: four });
+  assert.equal(r.page.rows, undefined);
+
+  // 중심형은 아래 두 모서리, 2×2 는 오른쪽 칸 하나만 쓰므로 메모와 비유를 함께 두지 않는다
+  r = ex({ layout: "hub", title: "x", parts: [{ head: "핵심" }, { head: "A" }, { head: "B" }], memo: { lines: ["왜"] }, like: { lines: ["비유"] } });
+  assert.ok(r.page.memo && !r.page.like);
+  assert.match(r.msg, /like\(hub 에서는 memo 와 함께 못 씀\)/);
+  r = ex({ layout: "matrix", title: "x", parts: four, memo: { lines: ["왜"] }, like: { lines: ["비유"] }, summary: "정리" });
+  assert.ok(r.page.memo && !r.page.like && r.page.summary);
+  assert.match(r.msg, /like\(matrix 에서는 memo 와 함께 못 씀\)/);
 });
 
 test("판서(explain): 대화마다 장 한도", () => {
